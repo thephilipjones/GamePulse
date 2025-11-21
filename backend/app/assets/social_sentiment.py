@@ -146,7 +146,8 @@ async def calculate_sentiment(
                         match_type = "single_team"
                         # Apply confidence penalty for single-team matches (70% of original)
                         # This ensures dual-team posts rank higher in queries
-                        post.match_confidence = post.match_confidence * 0.7
+                        if post.match_confidence is not None:
+                            post.match_confidence = float(post.match_confidence) * 0.7
 
             # Skip posts without valid game_key
             if not game_key:
