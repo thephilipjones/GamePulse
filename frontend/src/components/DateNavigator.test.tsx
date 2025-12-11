@@ -16,7 +16,7 @@ describe("DateNavigator", () => {
   it("should call onDateChange with previous day when prev button clicked", () => {
     const mockOnChange = vi.fn();
     render(
-      <DateNavigator currentDate="2025-11-20" onDateChange={mockOnChange} />
+      <DateNavigator currentDate="2025-11-20" onDateChange={mockOnChange} />,
     );
 
     const prevButton = screen.getByLabelText("Previous day");
@@ -28,7 +28,7 @@ describe("DateNavigator", () => {
   it("should call onDateChange with next day when next button clicked", () => {
     const mockOnChange = vi.fn();
     render(
-      <DateNavigator currentDate="2025-11-20" onDateChange={mockOnChange} />
+      <DateNavigator currentDate="2025-11-20" onDateChange={mockOnChange} />,
     );
 
     const nextButton = screen.getByLabelText("Next day");
@@ -38,18 +38,16 @@ describe("DateNavigator", () => {
   });
 
   it("should format date as 'Thursday, November 20, 2025'", () => {
-    render(
-      <DateNavigator currentDate="2025-11-20" onDateChange={vi.fn()} />
-    );
+    render(<DateNavigator currentDate="2025-11-20" onDateChange={vi.fn()} />);
 
     // Check for formatted date string (Nov 20, 2025 is a Thursday)
-    expect(screen.getByText(/Thursday, November 20, 2025/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Thursday, November 20, 2025/i),
+    ).toBeInTheDocument();
   });
 
   it("should have accessible aria-labels on navigation buttons", () => {
-    render(
-      <DateNavigator currentDate="2025-11-20" onDateChange={vi.fn()} />
-    );
+    render(<DateNavigator currentDate="2025-11-20" onDateChange={vi.fn()} />);
 
     // AC-4.11.7: Verify aria-labels for accessibility
     expect(screen.getByLabelText("Previous day")).toBeInTheDocument();
@@ -59,7 +57,7 @@ describe("DateNavigator", () => {
   it("should handle month transitions correctly (prev day)", () => {
     const mockOnChange = vi.fn();
     render(
-      <DateNavigator currentDate="2025-11-01" onDateChange={mockOnChange} />
+      <DateNavigator currentDate="2025-11-01" onDateChange={mockOnChange} />,
     );
 
     fireEvent.click(screen.getByLabelText("Previous day"));
@@ -71,7 +69,7 @@ describe("DateNavigator", () => {
   it("should handle month transitions correctly (next day)", () => {
     const mockOnChange = vi.fn();
     render(
-      <DateNavigator currentDate="2025-10-31" onDateChange={mockOnChange} />
+      <DateNavigator currentDate="2025-10-31" onDateChange={mockOnChange} />,
     );
 
     fireEvent.click(screen.getByLabelText("Next day"));
@@ -83,7 +81,7 @@ describe("DateNavigator", () => {
   it("should handle year transitions correctly", () => {
     const mockOnChange = vi.fn();
     render(
-      <DateNavigator currentDate="2024-12-31" onDateChange={mockOnChange} />
+      <DateNavigator currentDate="2024-12-31" onDateChange={mockOnChange} />,
     );
 
     fireEvent.click(screen.getByLabelText("Next day"));
@@ -95,7 +93,7 @@ describe("DateNavigator", () => {
   it("should not call onDateChange if buttons are not clicked", () => {
     const mockOnChange = vi.fn();
     render(
-      <DateNavigator currentDate="2025-11-20" onDateChange={mockOnChange} />
+      <DateNavigator currentDate="2025-11-20" onDateChange={mockOnChange} />,
     );
 
     // Just rendering, no clicks

@@ -130,10 +130,7 @@ function GameCardComponent({ game }: GameCardProps) {
           </HStack>
 
           {/* Team Circles + Scores (3-column layout for consistent positioning) */}
-          <HStack
-            align="center"
-            py={{ base: 2, md: 4 }}
-          >
+          <HStack align="center" py={{ base: 2, md: 4 }}>
             {/* Away Team (Left Column) */}
             <Box flex={1} display="flex" justifyContent="center">
               <TeamCircle

@@ -1,7 +1,11 @@
 import { Container, Heading } from "@chakra-ui/react";
-import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
-import { GameList } from "../../components/GameList";
+import {
+  createFileRoute,
+  useNavigate,
+  useSearch,
+} from "@tanstack/react-router";
 import { DateNavigator } from "../../components/DateNavigator";
+import { GameList } from "../../components/GameList";
 
 /**
  * Helper function to get today's date in YYYY-MM-DD format.

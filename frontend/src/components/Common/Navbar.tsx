@@ -1,5 +1,10 @@
 import { Box, Flex, HStack, Heading, IconButton, Text } from "@chakra-ui/react";
-import { Link, useNavigate, useSearch, useRouterState } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import { useTheme } from "next-themes";
 import { FiMoon, FiSun } from "react-icons/fi";
@@ -91,7 +96,11 @@ function Navbar() {
 
       {/* Date Navigator - Mobile: Row 2 (centered) | Desktop: Center */}
       {isOnDashboard && (
-        <Flex justify="center" flex={{ base: "0", md: "1" }} w={{ base: "100%", md: "auto" }}>
+        <Flex
+          justify="center"
+          flex={{ base: "0", md: "1" }}
+          w={{ base: "100%", md: "auto" }}
+        >
           <DateNavigator
             currentDate={currentDate}
             onDateChange={handleDateChange}
@@ -103,7 +112,11 @@ function Navbar() {
       <Flex gap={2} alignItems="center" display={{ base: "none", md: "flex" }}>
         {/* Last updated timestamp */}
         {data?.generated_at && (
-          <Text fontSize="sm" color="text.muted" display={{ base: "none", lg: "block" }}>
+          <Text
+            fontSize="sm"
+            color="text.muted"
+            display={{ base: "none", lg: "block" }}
+          >
             Last updated{" "}
             {formatDistanceToNow(new Date(data.generated_at), {
               addSuffix: true,

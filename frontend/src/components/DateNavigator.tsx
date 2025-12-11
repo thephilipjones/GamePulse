@@ -48,7 +48,7 @@ export function DateNavigator({
    * Creates a new Date object, decrements by 1 day, and converts back to YYYY-MM-DD format.
    */
   const handlePrevDay = () => {
-    const date = new Date(currentDate + "T00:00:00"); // Explicit UTC midnight
+    const date = new Date(`${currentDate}T00:00:00`); // Explicit UTC midnight
     date.setDate(date.getDate() - 1);
     onDateChange(date.toISOString().split("T")[0]);
   };
@@ -58,7 +58,7 @@ export function DateNavigator({
    * Creates a new Date object, increments by 1 day, and converts back to YYYY-MM-DD format.
    */
   const handleNextDay = () => {
-    const date = new Date(currentDate + "T00:00:00"); // Explicit UTC midnight
+    const date = new Date(`${currentDate}T00:00:00`); // Explicit UTC midnight
     date.setDate(date.getDate() + 1);
     onDateChange(date.toISOString().split("T")[0]);
   };
@@ -74,7 +74,7 @@ export function DateNavigator({
    * - Responsive: Long format on desktop, compact on mobile
    */
   const formatDisplayDateLong = (dateStr: string): string => {
-    const date = new Date(dateStr + "T00:00:00"); // Parse as UTC midnight
+    const date = new Date(`${dateStr}T00:00:00`); // Parse as UTC midnight
     return new Intl.DateTimeFormat("en-US", {
       weekday: "long",
       year: "numeric",
@@ -84,7 +84,7 @@ export function DateNavigator({
   };
 
   const formatDisplayDateShort = (dateStr: string): string => {
-    const date = new Date(dateStr + "T00:00:00"); // Parse as UTC midnight
+    const date = new Date(`${dateStr}T00:00:00`); // Parse as UTC midnight
     return new Intl.DateTimeFormat("en-US", {
       weekday: "short",
       year: "2-digit",
