@@ -1,0 +1,55 @@
+# NCAA Games Pipeline - Spark Declarative Pipeline (DLT)
+# Bronze: Raw API ingestion
+# Silver: Cleaned and transformed
+# Gold: Aggregated for dashboard
+
+resources:
+  pipelines:
+    ncaa_games_pipeline:
+      name: "GamePulse - NCAA Games Pipeline"
+      target: "${var.catalog}"
+      development: true
+      continuous: false
+      channel: "CURRENT"
+      photon: true
+
+      libraries:
+        - notebook:
+            path: ../src/pipelines/ncaa_games.py
+
+      clusters:
+        - label: "default"
+          autoscale:
+            min_workers: 1
+            max_workers: 2
+          spark_conf:
+            spark.databricks.delta.preview.enabled: "true"
+
+      configuration:
+        # Pipeline-specific configuration
+        bronze_schema: "bronze"
+        silver_schema: "silver"
+        gold_schema: "gold"
+
+  jobs:
+    ncaa_games_refresh:
+      name: "GamePulse - NCAA Games Refresh"
+      description: "Refresh NCAA games data on schedule"
+
+      schedule:
+        # Run every minute during game hours (12pm-12am ET)
+        # Adjust based on when games are typically played
+        quartz_cron_expression: "0 * 12-23 * * ?"
+        timezone_id: "America/New_York"
+
+      tasks:
+        - task_key: "refresh_ncaa_games"
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.ncaa_games_pipeline.id}
+            full_refresh: false
+
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+
+      max_concurrent_runs: 1

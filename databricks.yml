@@ -1,0 +1,48 @@
+# Databricks Asset Bundle configuration for GamePulse
+# See: https://docs.databricks.com/dev-tools/bundles/
+
+bundle:
+  name: gamepulse
+
+variables:
+  catalog:
+    description: Unity Catalog name
+    default: gamepulse
+  warehouse_id:
+    description: SQL Warehouse ID for queries
+    default: ${var.warehouse_id}
+
+# Workspace configuration
+workspace:
+  host: ${var.databricks_host}
+
+# Artifact paths
+artifacts:
+  default:
+    type: whl
+    path: ./dist
+
+# Include pipeline and workflow definitions
+include:
+  - resources/*.yml
+
+# Target environments
+targets:
+  # Development target (default)
+  dev:
+    mode: development
+    default: true
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: gamepulse_dev
+
+  # Production target
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: gamepulse
+    run_as:
+      service_principal_name: ${var.service_principal}

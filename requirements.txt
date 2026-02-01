@@ -1,0 +1,28 @@
+# GamePulse Dependencies
+# For local development and testing
+
+# Databricks
+databricks-sdk>=0.20.0
+databricks-cli>=0.18.0
+
+# Data Processing (for local testing)
+pyspark>=3.5.0
+delta-spark>=3.0.0
+
+# API Clients
+requests>=2.31.0
+
+# Sentiment Analysis
+vaderSentiment>=3.3.2
+
+# Testing
+pytest>=7.4.0
+pytest-cov>=4.1.0
+
+# Code Quality
+black>=23.0.0
+ruff>=0.1.0
+pyright>=1.1.0
+
+# Utilities
+python-dateutil>=2.8.0
