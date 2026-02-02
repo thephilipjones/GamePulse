@@ -1,30 +1,43 @@
 # Databricks Asset Bundle configuration for GamePulse
 # See: https://docs.databricks.com/dev-tools/bundles/
+# Following Databricks SRA best practices (2026)
 
 bundle:
   name: gamepulse
+  uuid: 7e8f9a0b-1c2d-3e4f-5a6b-7c8d9e0f1a2b
 
+# Variables for environment-specific configuration
 variables:
   catalog:
     description: Unity Catalog name
     default: gamepulse
   warehouse_id:
-    description: SQL Warehouse ID for queries
-    default: ${var.warehouse_id}
+    description: SQL Warehouse ID for queries (optional, for future dashboard use)
+    default: ""
+  service_principal:
+    description: Service principal for production deployments
+    default: ""
 
 # Workspace configuration
-workspace:
-  host: ${var.databricks_host}
+# Note: Set DATABRICKS_HOST environment variable for authentication
+# Variable interpolation is not supported for workspace.host
 
-# Artifact paths
-artifacts:
-  default:
-    type: whl
-    path: ./dist
+# Artifact paths (uncomment when building Python wheel packages)
+# artifacts:
+#   default:
+#     type: whl
+#     path: ./dist
 
 # Include pipeline and workflow definitions
 include:
   - resources/*.yml
+
+# Presets for consistent tagging (SRA best practice)
+presets:
+  tags:
+    project: gamepulse
+    team: data-engineering
+    cost_center: sports-analytics
 
 # Target environments
 targets:
@@ -36,13 +49,32 @@ targets:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
     variables:
       catalog: gamepulse_dev
+    presets:
+      tags:
+        environment: dev
+      name_prefix: "[dev ${workspace.current_user.short_name}] "
+
+  # Staging target (pre-production validation)
+  staging:
+    mode: development
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/staging
+    variables:
+      catalog: gamepulse_staging
+    presets:
+      tags:
+        environment: staging
+      name_prefix: "[staging] "
 
   # Production target
   prod:
     mode: production
     workspace:
-      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/prod
     variables:
       catalog: gamepulse
+    presets:
+      tags:
+        environment: prod
     run_as:
       service_principal_name: ${var.service_principal}

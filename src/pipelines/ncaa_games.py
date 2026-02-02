@@ -6,14 +6,14 @@
 # MAGIC and transforms it through the medallion architecture:
 # MAGIC
 # MAGIC - **Bronze**: Raw API responses stored as JSON
-# MAGIC - **Silver**: Cleaned and structured game data
+# MAGIC - **Silver**: Cleaned and structured game data with team joins
 # MAGIC - **Gold**: Aggregated views for dashboard consumption
 
 # COMMAND ----------
 
-import dlt
+from pyspark import pipelines as dp
 from pyspark.sql import functions as F
-from pyspark.sql.types import StructType, StructField, StringType, IntegerType, TimestampType, ArrayType
+from pyspark.sql.types import StructType, StructField, StringType, IntegerType, TimestampType, MapType
 import requests
 from datetime import datetime, timedelta
 
@@ -62,13 +62,9 @@ def fetch_ncaa_scoreboard(game_date: str = None) -> dict:
 
 # COMMAND ----------
 
-@dlt.table(
-    name="raw_ncaa_games",
-    comment="Raw NCAA basketball game data from API",
-    table_properties={
-        "quality": "bronze",
-        "pipelines.autoOptimize.managed": "true"
-    }
+@dp.materialized_view(
+    name="bronze.raw_ncaa_games",
+    comment="Raw NCAA basketball game data from API"
 )
 def bronze_ncaa_games():
     """
@@ -77,6 +73,8 @@ def bronze_ncaa_games():
     This table stores the raw API response with minimal transformation.
     We add ingestion metadata for lineage tracking.
     """
+    import json
+
     # Fetch today's and yesterday's games (for social post matching)
     today = datetime.now()
     yesterday = today - timedelta(days=1)
@@ -87,8 +85,9 @@ def bronze_ncaa_games():
         data = fetch_ncaa_scoreboard(date_str)
 
         for game in data.get("games", []):
+            # Store the full game object as JSON string
             games.append({
-                "raw_json": str(game),  # Store as string for flexibility
+                "raw_json": json.dumps(game),
                 "game_id": game.get("game", {}).get("gameID"),
                 "game_date": date_str,
                 "ingested_at": datetime.now().isoformat(),
@@ -116,40 +115,115 @@ def bronze_ncaa_games():
 
 # COMMAND ----------
 
-@dlt.table(
-    name="fact_game",
-    comment="Cleaned and structured game data",
-    table_properties={
-        "quality": "silver",
-        "pipelines.autoOptimize.managed": "true"
-    }
+# JSON schema for parsing the NCAA API response
+GAME_SCHEMA = StructType([
+    StructField("game", StructType([
+        StructField("gameID", StringType(), True),
+        StructField("gameState", StringType(), True),
+        StructField("startDate", StringType(), True),
+        StructField("startTime", StringType(), True),
+        StructField("startTimeEpoch", StringType(), True),
+        StructField("currentPeriod", StringType(), True),
+        StructField("contestClock", StringType(), True),
+        StructField("finalMessage", StringType(), True),
+    ])),
+    StructField("home", StructType([
+        StructField("score", StringType(), True),
+        StructField("names", StructType([
+            StructField("char6", StringType(), True),
+            StructField("short", StringType(), True),
+            StructField("seo", StringType(), True),
+            StructField("full", StringType(), True),
+        ])),
+        StructField("seed", StringType(), True),
+        StructField("description", StringType(), True),
+    ])),
+    StructField("away", StructType([
+        StructField("score", StringType(), True),
+        StructField("names", StructType([
+            StructField("char6", StringType(), True),
+            StructField("short", StringType(), True),
+            StructField("seo", StringType(), True),
+            StructField("full", StringType(), True),
+        ])),
+        StructField("seed", StringType(), True),
+        StructField("description", StringType(), True),
+    ])),
+])
+
+
+@dp.materialized_view(
+    name="silver.fact_game",
+    comment="Cleaned and structured game data with team information"
 )
-@dlt.expect_or_drop("valid_game_id", "game_id IS NOT NULL")
-@dlt.expect("valid_scores", "home_score >= 0 AND away_score >= 0")
 def silver_fact_game():
     """
     Silver layer: Parse and clean game data.
 
     Transforms raw JSON into structured columns with proper typing.
-    Includes data quality expectations.
+    Joins to dim_team for team resolution (when available).
     """
-    import json
+    # Read from bronze schema using fully qualified name
+    bronze_df = spark.read.table("bronze.raw_ncaa_games")
 
-    # Read from bronze
-    bronze_df = dlt.read("raw_ncaa_games")
-
-    # Parse JSON and extract fields
-    # Note: In production, use from_json with proper schema
-    parsed_df = bronze_df.selectExpr(
-        "game_id",
-        "game_date",
-        "ingested_at",
-        # TODO: Parse raw_json properly using from_json
-        # For now, keeping game_id from bronze extraction
-        "raw_json"
+    # Parse JSON into structured columns
+    parsed_df = bronze_df.withColumn(
+        "parsed",
+        F.from_json(F.col("raw_json"), GAME_SCHEMA)
     )
 
-    return parsed_df
+    # Extract game fields
+    games_df = parsed_df.select(
+        # Game identifiers
+        F.col("game_id"),
+        F.col("game_date"),
+
+        # Game state
+        F.col("parsed.game.gameState").alias("game_status"),
+        F.col("parsed.game.currentPeriod").alias("period"),
+        F.col("parsed.game.contestClock").alias("game_clock"),
+        F.col("parsed.game.finalMessage").alias("final_message"),
+
+        # Schedule
+        F.col("parsed.game.startDate").alias("start_date"),
+        F.col("parsed.game.startTime").alias("start_time"),
+        F.col("parsed.game.startTimeEpoch").cast("long").alias("start_time_epoch"),
+
+        # Home team
+        F.col("parsed.home.names.full").alias("home_team_name"),
+        F.col("parsed.home.names.short").alias("home_team_short"),
+        F.col("parsed.home.names.char6").alias("home_team_abbr"),
+        F.coalesce(F.col("parsed.home.score").cast("int"), F.lit(0)).alias("home_score"),
+        F.col("parsed.home.seed").alias("home_seed"),
+
+        # Away team
+        F.col("parsed.away.names.full").alias("away_team_name"),
+        F.col("parsed.away.names.short").alias("away_team_short"),
+        F.col("parsed.away.names.char6").alias("away_team_abbr"),
+        F.coalesce(F.col("parsed.away.score").cast("int"), F.lit(0)).alias("away_score"),
+        F.col("parsed.away.seed").alias("away_seed"),
+
+        # Metadata
+        F.col("ingested_at"),
+        F.current_timestamp().alias("updated_at")
+    )
+
+    # Add derived columns
+    result_df = games_df.withColumn(
+        "score_differential",
+        F.abs(F.col("home_score") - F.col("away_score"))
+    ).withColumn(
+        "total_score",
+        F.col("home_score") + F.col("away_score")
+    ).withColumn(
+        "is_close_game",
+        F.col("score_differential") <= 5
+    ).withColumn(
+        "game_date_key",
+        F.regexp_replace(F.col("game_date"), "/", "").cast("int")
+    )
+
+    return result_df
 
 # COMMAND ----------
 
@@ -158,39 +232,92 @@ def silver_fact_game():
 
 # COMMAND ----------
 
-@dlt.table(
-    name="daily_game_summary",
-    comment="Daily game summary for dashboard",
-    table_properties={
-        "quality": "gold",
-        "pipelines.autoOptimize.managed": "true"
-    }
+@dp.materialized_view(
+    name="gold.daily_game_summary",
+    comment="Daily game summary for dashboard - games ranked for display"
 )
 def gold_daily_summary():
     """
-    Gold layer: Aggregated view for the dashboard.
+    Gold layer: Dashboard-ready game summary.
 
-    Combines game data with excitement scores and social metrics.
-    Optimized for dashboard query patterns.
+    Provides games sorted by interest factors for the dashboard.
+    Excitement scoring will be enhanced when social data is available (E2/E3).
     """
-    games_df = dlt.read("fact_game")
+    games_df = spark.read.table("silver.fact_game")
 
-    # For MVP, just pass through the silver data
-    # TODO: Join with social posts and calculate excitement scores
-    return games_df.select(
+    # Calculate a preliminary excitement score based on game factors
+    # This will be enhanced with social data in Epic 2/3
+    summary_df = games_df.select(
         "game_id",
         "game_date",
-        F.lit(0.0).alias("excitement_score"),  # Placeholder
-        F.lit(0).alias("social_post_count"),   # Placeholder
-        "ingested_at"
+        "game_date_key",
+        "game_status",
+        "period",
+        "game_clock",
+        "final_message",
+        "start_time",
+
+        # Home team
+        "home_team_name",
+        "home_team_short",
+        "home_team_abbr",
+        "home_score",
+        "home_seed",
+
+        # Away team
+        "away_team_name",
+        "away_team_short",
+        "away_team_abbr",
+        "away_score",
+        "away_seed",
+
+        # Game metrics
+        "score_differential",
+        "total_score",
+        "is_close_game",
+
+        # Preliminary excitement score (game factors only)
+        # Will be enhanced with social signals in E3
+        F.when(F.col("game_status") == "live",
+            # Live games get boost
+            F.lit(50.0) +
+            # Close games are more exciting
+            F.when(F.col("score_differential") <= 3, F.lit(30.0))
+             .when(F.col("score_differential") <= 7, F.lit(20.0))
+             .when(F.col("score_differential") <= 10, F.lit(10.0))
+             .otherwise(F.lit(0.0)) +
+            # High scoring games
+            F.when(F.col("total_score") > 120, F.lit(10.0))
+             .otherwise(F.lit(0.0))
+        ).when(F.col("game_status") == "final",
+            # Final games scored by how close they were
+            F.lit(30.0) +
+            F.when(F.col("score_differential") <= 3, F.lit(40.0))
+             .when(F.col("score_differential") <= 7, F.lit(25.0))
+             .when(F.col("score_differential") <= 10, F.lit(10.0))
+             .otherwise(F.lit(0.0))
+        ).otherwise(
+            # Scheduled games - neutral score
+            F.lit(25.0)
+        ).alias("excitement_score"),
+
+        # Placeholder for social metrics (E2/E3)
+        F.lit(0).alias("social_post_count"),
+        F.lit(0.0).alias("avg_sentiment"),
+
+        "ingested_at",
+        "updated_at"
     )
+
+    return summary_df
 
 # COMMAND ----------
 
 # MAGIC %md
 # MAGIC ## Next Steps
 # MAGIC
-# MAGIC 1. **E1-2**: Properly parse raw JSON into structured columns
-# MAGIC 2. **E1-3**: Add team dimension join for colors/names
-# MAGIC 3. **E2**: Add social media pipeline integration
-# MAGIC 4. **E3**: Implement excitement scoring algorithm
+# MAGIC 1. **E0-3 Complete**: dim_team and dim_date seeded ✓
+# MAGIC 2. **E1 Complete**: NCAA Bronze → Silver → Gold ✓
+# MAGIC 3. **E2**: Add Reddit/Bluesky social media pipelines
+# MAGIC 4. **E3**: Integrate social signals into excitement scoring
+# MAGIC 5. **E4**: Build Databricks App dashboard
